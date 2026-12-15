@@ -1,0 +1,17 @@
+# Secrets: never commit these
+.env
+*.publishsettings
+*.pfx
+
+# Database backups and raw data (the pipeline downloads the data itself)
+*.bacpac
+data/raw/
+
+# Power BI / Office temporary files
+~$*
+*.pbix.bak
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/

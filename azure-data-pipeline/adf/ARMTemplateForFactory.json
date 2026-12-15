@@ -1,0 +1,449 @@
+{
+    "$schema": "http://schema.management.azure.com/schemas/2015-01-01/deploymentTemplate.json#",
+    "contentVersion": "1.0.0.0",
+    "parameters": {
+        "factoryName": {
+            "type": "string",
+            "metadata": "Nom de fabrique de données",
+            "defaultValue": "adf-p1-yassine"
+        },
+        "ls_adls_p1_accountKey": {
+            "type": "secureString",
+            "metadata": "Chaîne sécurisée pour « accountKey » de « ls_adls_p1 »"
+        },
+        "ls_sql_p1_password": {
+            "type": "secureString",
+            "metadata": "Chaîne sécurisée pour « password » de « ls_sql_p1 »"
+        },
+        "ls_adls_p1_properties_typeProperties_url": {
+            "type": "string",
+            "defaultValue": "https://stp1yassine.dfs.core.windows.net/"
+        },
+        "ls_http_ember_properties_typeProperties_url": {
+            "type": "string",
+            "defaultValue": "https://files.ember-energy.org/"
+        },
+        "ls_sql_p1_properties_typeProperties_server": {
+            "type": "string",
+            "defaultValue": "sql-p1-yassine.database.windows.net"
+        },
+        "ls_sql_p1_properties_typeProperties_database": {
+            "type": "string",
+            "defaultValue": "sqldb-energy"
+        },
+        "ls_sql_p1_properties_typeProperties_userName": {
+            "type": "string",
+            "defaultValue": "sqladmin"
+        }
+    },
+    "variables": {
+        "factoryId": "[concat('Microsoft.DataFactory/factories/', parameters('factoryName'))]"
+    },
+    "resources": [
+        {
+            "name": "[concat(parameters('factoryName'), '/ls_adls_p1')]",
+            "type": "Microsoft.DataFactory/factories/linkedServices",
+            "apiVersion": "2018-06-01",
+            "properties": {
+                "annotations": [],
+                "type": "AzureBlobFS",
+                "typeProperties": {
+                    "url": "[parameters('ls_adls_p1_properties_typeProperties_url')]",
+                    "accountKey": {
+                        "type": "SecureString",
+                        "value": "[parameters('ls_adls_p1_accountKey')]"
+                    }
+                }
+            },
+            "dependsOn": []
+        },
+        {
+            "name": "[concat(parameters('factoryName'), '/ls_http_ember')]",
+            "type": "Microsoft.DataFactory/factories/linkedServices",
+            "apiVersion": "2018-06-01",
+            "properties": {
+                "annotations": [],
+                "type": "HttpServer",
+                "typeProperties": {
+                    "url": "[parameters('ls_http_ember_properties_typeProperties_url')]",
+                    "enableServerCertificateValidation": true,
+                    "authenticationType": "Anonymous"
+                }
+            },
+            "dependsOn": []
+        },
+        {
+            "name": "[concat(parameters('factoryName'), '/pl_ingest_ember')]",
+            "type": "Microsoft.DataFactory/factories/pipelines",
+            "apiVersion": "2018-06-01",
+            "properties": {
+                "activities": [
+                    {
+                        "name": "copy_from_ember",
+                        "type": "Copy",
+                        "dependsOn": [],
+                        "policy": {
+                            "timeout": "0.12:00:00",
+                            "retry": 0,
+                            "retryIntervalInSeconds": 30,
+                            "secureOutput": false,
+                            "secureInput": false
+                        },
+                        "userProperties": [],
+                        "typeProperties": {
+                            "source": {
+                                "type": "BinarySource",
+                                "storeSettings": {
+                                    "type": "HttpReadSettings",
+                                    "requestMethod": "GET"
+                                },
+                                "formatSettings": {
+                                    "type": "BinaryReadSettings"
+                                }
+                            },
+                            "sink": {
+                                "type": "BinarySink",
+                                "storeSettings": {
+                                    "type": "AzureBlobFSWriteSettings"
+                                }
+                            },
+                            "enableStaging": false
+                        },
+                        "inputs": [
+                            {
+                                "referenceName": "Binary1ds_ember_http",
+                                "type": "DatasetReference",
+                                "parameters": {}
+                            }
+                        ],
+                        "outputs": [
+                            {
+                                "referenceName": "ds_raw_ember",
+                                "type": "DatasetReference",
+                                "parameters": {}
+                            }
+                        ]
+                    },
+                    {
+                        "name": "copy_to_staging",
+                        "type": "Copy",
+                        "dependsOn": [
+                            {
+                                "activity": "copy_from_ember",
+                                "dependencyConditions": [
+                                    "Succeeded"
+                                ]
+                            }
+                        ],
+                        "policy": {
+                            "timeout": "0.12:00:00",
+                            "retry": 0,
+                            "retryIntervalInSeconds": 30,
+                            "secureOutput": false,
+                            "secureInput": false
+                        },
+                        "userProperties": [],
+                        "typeProperties": {
+                            "source": {
+                                "type": "DelimitedTextSource",
+                                "storeSettings": {
+                                    "type": "AzureBlobFSReadSettings",
+                                    "recursive": true,
+                                    "enablePartitionDiscovery": false
+                                },
+                                "formatSettings": {
+                                    "type": "DelimitedTextReadSettings"
+                                }
+                            },
+                            "sink": {
+                                "type": "AzureSqlSink",
+                                "preCopyScript": "IF OBJECT_ID('stg.ember_yearly') IS NOT NULL TRUNCATE TABLE stg.ember_yearly",
+                                "writeBehavior": "insert",
+                                "sqlWriterUseTableLock": false,
+                                "tableOption": "autoCreate",
+                                "disableMetricsCollection": false
+                            },
+                            "enableStaging": false,
+                            "translator": {
+                                "type": "TabularTranslator",
+                                "typeConversion": true,
+                                "typeConversionSettings": {
+                                    "allowDataTruncation": true,
+                                    "treatBooleanAsNumber": false
+                                }
+                            }
+                        },
+                        "inputs": [
+                            {
+                                "referenceName": "ds_raw_ember_csv",
+                                "type": "DatasetReference",
+                                "parameters": {}
+                            }
+                        ],
+                        "outputs": [
+                            {
+                                "referenceName": "ds_sql_stg_ember",
+                                "type": "DatasetReference",
+                                "parameters": {}
+                            }
+                        ]
+                    },
+                    {
+                        "name": "load_dw",
+                        "type": "SqlServerStoredProcedure",
+                        "dependsOn": [
+                            {
+                                "activity": "copy_to_staging",
+                                "dependencyConditions": [
+                                    "Succeeded"
+                                ]
+                            }
+                        ],
+                        "policy": {
+                            "timeout": "0.12:00:00",
+                            "retry": 0,
+                            "retryIntervalInSeconds": 30,
+                            "secureOutput": false,
+                            "secureInput": false
+                        },
+                        "userProperties": [],
+                        "typeProperties": {
+                            "storedProcedureName": "[[dw].[usp_load_energy]"
+                        },
+                        "linkedServiceName": {
+                            "referenceName": "ls_sql_p1",
+                            "type": "LinkedServiceReference"
+                        }
+                    }
+                ],
+                "policy": {
+                    "elapsedTimeMetric": {}
+                },
+                "annotations": [],
+                "lastPublishTime": "2026-11-26T17:41:22Z"
+            },
+            "dependsOn": [
+                "[concat(variables('factoryId'), '/datasets/Binary1ds_ember_http')]",
+                "[concat(variables('factoryId'), '/datasets/ds_raw_ember')]",
+                "[concat(variables('factoryId'), '/datasets/ds_raw_ember_csv')]",
+                "[concat(variables('factoryId'), '/datasets/ds_sql_stg_ember')]",
+                "[concat(variables('factoryId'), '/linkedServices/ls_sql_p1')]"
+            ]
+        },
+        {
+            "name": "[concat(parameters('factoryName'), '/ds_raw_ember')]",
+            "type": "Microsoft.DataFactory/factories/datasets",
+            "apiVersion": "2018-06-01",
+            "properties": {
+                "linkedServiceName": {
+                    "referenceName": "ls_adls_p1",
+                    "type": "LinkedServiceReference"
+                },
+                "annotations": [],
+                "type": "Binary",
+                "typeProperties": {
+                    "location": {
+                        "type": "AzureBlobFSLocation",
+                        "fileName": "ember_yearly_global.csv",
+                        "folderPath": "ember",
+                        "fileSystem": "raw"
+                    }
+                }
+            },
+            "dependsOn": [
+                "[concat(variables('factoryId'), '/linkedServices/ls_adls_p1')]"
+            ]
+        },
+        {
+            "name": "[concat(parameters('factoryName'), '/Binary1ds_ember_http')]",
+            "type": "Microsoft.DataFactory/factories/datasets",
+            "apiVersion": "2018-06-01",
+            "properties": {
+                "linkedServiceName": {
+                    "referenceName": "ls_http_ember",
+                    "type": "LinkedServiceReference"
+                },
+                "annotations": [],
+                "type": "Binary",
+                "typeProperties": {
+                    "location": {
+                        "type": "HttpServerLocation",
+                        "relativeUrl": "public-downloads/generation/outputs/release_generation_yearly_global.csv"
+                    }
+                }
+            },
+            "dependsOn": [
+                "[concat(variables('factoryId'), '/linkedServices/ls_http_ember')]"
+            ]
+        },
+        {
+            "name": "[concat(parameters('factoryName'), '/ls_sql_p1')]",
+            "type": "Microsoft.DataFactory/factories/linkedServices",
+            "apiVersion": "2018-06-01",
+            "properties": {
+                "annotations": [],
+                "type": "AzureSqlDatabase",
+                "typeProperties": {
+                    "server": "[parameters('ls_sql_p1_properties_typeProperties_server')]",
+                    "database": "[parameters('ls_sql_p1_properties_typeProperties_database')]",
+                    "encrypt": "mandatory",
+                    "trustServerCertificate": false,
+                    "authenticationType": "SQL",
+                    "userName": "[parameters('ls_sql_p1_properties_typeProperties_userName')]",
+                    "password": {
+                        "type": "SecureString",
+                        "value": "[parameters('ls_sql_p1_password')]"
+                    }
+                }
+            },
+            "dependsOn": []
+        },
+        {
+            "name": "[concat(parameters('factoryName'), '/ds_raw_ember_csv')]",
+            "type": "Microsoft.DataFactory/factories/datasets",
+            "apiVersion": "2018-06-01",
+            "properties": {
+                "linkedServiceName": {
+                    "referenceName": "ls_adls_p1",
+                    "type": "LinkedServiceReference"
+                },
+                "annotations": [],
+                "type": "DelimitedText",
+                "typeProperties": {
+                    "location": {
+                        "type": "AzureBlobFSLocation",
+                        "fileName": "ember_yearly_global.csv",
+                        "folderPath": "ember",
+                        "fileSystem": "raw"
+                    },
+                    "columnDelimiter": ",",
+                    "escapeChar": "\\",
+                    "firstRowAsHeader": true,
+                    "quoteChar": "\""
+                },
+                "schema": [
+                    {
+                        "name": "Area",
+                        "type": "String"
+                    },
+                    {
+                        "name": "ISO 3 code",
+                        "type": "String"
+                    },
+                    {
+                        "name": "Year",
+                        "type": "String"
+                    },
+                    {
+                        "name": "Area type",
+                        "type": "String"
+                    },
+                    {
+                        "name": "Electricity source",
+                        "type": "String"
+                    },
+                    {
+                        "name": "Is aggregated source",
+                        "type": "String"
+                    },
+                    {
+                        "name": "Generation (TWh)",
+                        "type": "String"
+                    },
+                    {
+                        "name": "Generation YoY change (TWh)",
+                        "type": "String"
+                    },
+                    {
+                        "name": "Generation YoY change (%)",
+                        "type": "String"
+                    },
+                    {
+                        "name": "Share of generation (%)",
+                        "type": "String"
+                    },
+                    {
+                        "name": "Share of generation YoY change (% points)",
+                        "type": "String"
+                    },
+                    {
+                        "name": "Capacity (GW)",
+                        "type": "String"
+                    },
+                    {
+                        "name": "Emissions (MtCO2e)",
+                        "type": "String"
+                    },
+                    {
+                        "name": "Emissions YoY change (MtCO2e)",
+                        "type": "String"
+                    },
+                    {
+                        "name": "Emissions YoY change (%)",
+                        "type": "String"
+                    },
+                    {
+                        "name": "Share of emissions (%)",
+                        "type": "String"
+                    },
+                    {
+                        "name": "Emissions intensity (gCO2e/kWh)",
+                        "type": "String"
+                    },
+                    {
+                        "name": "Continent",
+                        "type": "String"
+                    },
+                    {
+                        "name": "Ember region",
+                        "type": "String"
+                    },
+                    {
+                        "name": "EU member",
+                        "type": "String"
+                    },
+                    {
+                        "name": "OECD member",
+                        "type": "String"
+                    },
+                    {
+                        "name": "G20 member",
+                        "type": "String"
+                    },
+                    {
+                        "name": "G7 member",
+                        "type": "String"
+                    },
+                    {
+                        "name": "ASEAN member",
+                        "type": "String"
+                    }
+                ]
+            },
+            "dependsOn": [
+                "[concat(variables('factoryId'), '/linkedServices/ls_adls_p1')]"
+            ]
+        },
+        {
+            "name": "[concat(parameters('factoryName'), '/ds_sql_stg_ember')]",
+            "type": "Microsoft.DataFactory/factories/datasets",
+            "apiVersion": "2018-06-01",
+            "properties": {
+                "linkedServiceName": {
+                    "referenceName": "ls_sql_p1",
+                    "type": "LinkedServiceReference"
+                },
+                "annotations": [],
+                "type": "AzureSqlTable",
+                "schema": [],
+                "typeProperties": {
+                    "schema": "stg",
+                    "table": "ember_yearly"
+                }
+            },
+            "dependsOn": [
+                "[concat(variables('factoryId'), '/linkedServices/ls_sql_p1')]"
+            ]
+        }
+    ]
+}

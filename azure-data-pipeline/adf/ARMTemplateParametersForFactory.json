@@ -1,0 +1,30 @@
+{
+    "$schema": "https://schema.management.azure.com/schemas/2015-01-01/deploymentParameters.json#",
+    "contentVersion": "1.0.0.0",
+    "parameters": {
+        "factoryName": {
+            "value": "adf-p1-yassine"
+        },
+        "ls_adls_p1_accountKey": {
+            "value": ""
+        },
+        "ls_sql_p1_password": {
+            "value": ""
+        },
+        "ls_adls_p1_properties_typeProperties_url": {
+            "value": "https://stp1yassine.dfs.core.windows.net/"
+        },
+        "ls_http_ember_properties_typeProperties_url": {
+            "value": "https://files.ember-energy.org/"
+        },
+        "ls_sql_p1_properties_typeProperties_server": {
+            "value": "sql-p1-yassine.database.windows.net"
+        },
+        "ls_sql_p1_properties_typeProperties_database": {
+            "value": "sqldb-energy"
+        },
+        "ls_sql_p1_properties_typeProperties_userName": {
+            "value": "sqladmin"
+        }
+    }
+}

@@ -1,0 +1,19 @@
+// Power BI measures used in energy-dashboard.pbix
+// fact_electricity holds both detailed sources (Gas, Solar...) and Ember's
+// aggregates (Total generation, Renewables, Fossil...). Each measure picks
+// one row type so nothing is counted twice. "y" = latest year in context:
+// in a card it is the latest year available, in a chart by year it is that year.
+
+Production totale (TWh) = VAR y = MAX(fact_electricity[year]) RETURN CALCULATE(SUM(fact_electricity[generation_twh]), fact_electricity[source] = "Total generation", fact_electricity[year] = y)
+
+Part gaz (%) = VAR y = MAX(fact_electricity[year]) RETURN CALCULATE(SUM(fact_electricity[share_pct]), fact_electricity[source] = "Gas", fact_electricity[year] = y)
+
+Part renouvelables (%) = VAR y = MAX(fact_electricity[year]) RETURN CALCULATE(SUM(fact_electricity[share_pct]), fact_electricity[source] = "Renewables", fact_electricity[year] = y)
+
+Part solaire (%) = CALCULATE(SUM(fact_electricity[share_pct]), fact_electricity[source] = "Solar")
+
+Part solaire dernière année (%) = VAR y = MAX(fact_electricity[year]) RETURN CALCULATE([Part solaire (%)], fact_electricity[year] = y)
+
+Intensité carbone (gCO2/kWh) = VAR y = MAX(fact_electricity[year]) RETURN CALCULATE(SUM(fact_electricity[emissions_intensity_gkwh]), fact_electricity[source] = "Total generation", fact_electricity[year] = y)
+
+Dernière année = FORMAT(MAX(fact_electricity[year]), "0")
